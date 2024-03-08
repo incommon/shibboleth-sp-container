@@ -1,4 +1,4 @@
-FROM --platform=$TARGETPLATFORM rockylinux:8.6
+FROM --platform=$TARGETPLATFORM rockylinux:8.9
 
 # Define args and set a default value
 ARG maintainer=tier
