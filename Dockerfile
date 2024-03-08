@@ -4,7 +4,7 @@ FROM --platform=$TARGETPLATFORM rockylinux:8.9
 ARG maintainer=tier
 ARG imagename=shibboleth_sp
 ARG version=3.4.1
-ARG TIERVERSION=20230612-Rocky8-MA
+ARG TIERVERSION=20240308-Rocky8-MA
 
 MAINTAINER $maintainer
 LABEL Vendor="Internet2"
