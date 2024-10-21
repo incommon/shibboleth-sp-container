@@ -3,8 +3,8 @@ FROM --platform=$TARGETPLATFORM rockylinux:8.9
 # Define args and set a default value
 ARG maintainer=tier
 ARG imagename=shibboleth_sp
-ARG version=3.4.1
-ARG TIERVERSION=20240308-Rocky8-MA
+ARG version=3.5.0
+ARG TIERVERSION=20241021-Rocky8-MA
 
 MAINTAINER $maintainer
 LABEL Vendor="Internet2"
