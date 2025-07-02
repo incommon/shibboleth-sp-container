@@ -1,16 +1,16 @@
-FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.6
+FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:10
 
 # Define args and set a default value
 ARG maintainer=i2incommon
 ARG imagename=shibboleth_sp
 ARG version=3.5.0
-ARG TIERVERSION=20250701-Rocky9-MA
+ARG TIERVERSION=20250702-Rocky10-MA
 
 MAINTAINER $maintainer
 LABEL Vendor="Internet2"
 LABEL ImageType="Base"
 LABEL ImageName=$imagename
-LABEL ImageOS=rocky9
+LABEL ImageOS=rocky10
 LABEL Version=$version
 
 LABEL Build docker build --rm --tag $maintainer/$imagename .
@@ -23,7 +23,7 @@ RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime \
     && echo "NETWORKING=yes" > /etc/sysconfig/network
 
 RUN rm -fr /var/cache/dnf/* && dnf clean all && dnf -y install --setopt=tsflags=nodocs epel-release && dnf -y update && \
-    dnf -y install net-tools wget tar unzip mlocate logrotate strace telnet man vim rsyslog httpd mod_ssl dos2unix cronie supervisor && \
+    dnf -y install net-tools wget tar unzip plocate logrotate strace telnet man vim rsyslog httpd mod_ssl dos2unix cronie supervisor && \
     dnf -y --allowerasing install curl && \
     dnf clean all
 
@@ -50,7 +50,7 @@ ADD container_files/system/setupcron.sh /usr/local/bin/
 ADD container_files/system/setenv.sh /opt/tier/
 ADD container_files/system/sendtierbeacon.sh /usr/local/bin/
 ADD container_files/system/supervisord.conf /etc/supervisord.conf
-RUN mkdir -p /etc/supervisor/conf.d  \
+RUN mkdir -p /var/run/shibboleth && mkdir -p /etc/supervisor/conf.d  \
     && chmod +x /usr/local/bin/setupcron.sh \
     && chmod +x /usr/local/bin/sendtierbeacon.sh \
 # setup cron
