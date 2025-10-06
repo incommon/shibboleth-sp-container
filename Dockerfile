@@ -62,6 +62,9 @@ RUN sed -i '/session    required   pam_loginuid.so/c\#session    required   pam_
 # Link the old location of the file for compatibility
 RUN cd /etc/supervisor && ln -s ../supervisord.conf supervisord.conf
 
+# ensure /var/run/shibboleth exists
+RUN systemd-tmpfiles --create
+
 EXPOSE 80 443
 
 HEALTHCHECK --interval=1m --timeout=30s \
