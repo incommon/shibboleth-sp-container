@@ -1,10 +1,10 @@
-FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.7
+FROM --platform=$TARGETPLATFORM rockylinux/rockylinux:9.8
 
 # Define args and set a default value
 ARG maintainer=i2incommon
 ARG imagename=shibboleth_sp
 ARG version=3.5.2
-ARG TIERVERSION=20260524-Rocky9-MA
+ARG TIERVERSION=20261112-Rocky9-MA
 
 MAINTAINER $maintainer
 LABEL Vendor="Internet2"
