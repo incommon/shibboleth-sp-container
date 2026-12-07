@@ -1,0 +1,6 @@
+# Test dependencies for the pytest suite (container checks).
+# Install with:  pip install -r tests/requirements-dev.txt
+#
+# The full SAML login e2e will add pytest-playwright + requests here, plus:
+#   python -m playwright install --with-deps chromium
+pytest==8.3.4

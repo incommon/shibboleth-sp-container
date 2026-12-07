@@ -7,3 +7,8 @@ bin/run.sh
 bin/start.sh
 bin/stop.sh
 bin/test.sh
+
+# Python / pytest
+__pycache__/
+*.pyc
+.pytest_cache/
