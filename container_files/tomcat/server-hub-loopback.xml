@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- DRAFT: Tomcat server.xml for the co-located Hub in the SP4 all-in-one image.
+     The Hub listens on the LOOPBACK only (127.0.0.1:8080, plain HTTP). The SP4
+     Agent (httpd) owns public 443 and reaches the Hub back-channel at
+     http://127.0.0.1:8080/idp/profile/sp/ . Based on the shib-idp image's
+     server.xml, with its public HTTPS :443 connector replaced by a loopback
+     HTTP :8080 connector (the Hub's documented default). -->
+<Server port="8005" shutdown="SHUTDOWN">
+  <Listener className="org.apache.catalina.core.AprLifecycleListener" SSLEngine="on" />
+  <Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
+
+  <Service name="Catalina">
+
+    <Connector protocol="org.apache.coyote.http11.Http11NioProtocol"
+               address="127.0.0.1"
+               port="8080"
+               scheme="http"
+               secure="false"
+               SSLEnabled="false"
+               maxThreads="200" />
+
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps"
+            unpackWARs="true" autoDeploy="true">
+        <Valve className="org.apache.catalina.valves.AccessLogValve"
+               directory="/tmp" prefix="tomcat_access_log"
+               rotatable="false" pattern="%h %l %u %t &quot;%r&quot; %s %b" />
+      </Host>
+    </Engine>
+  </Service>
+</Server>
