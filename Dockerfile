@@ -6,7 +6,6 @@ ARG imagename=shibboleth_sp
 ARG version=3.6.1
 ARG TIERVERSION=20261130-Rocky10-MA
 
-MAINTAINER $maintainer
 LABEL Vendor="Internet2"
 LABEL ImageType="Base"
 LABEL ImageName=$imagename
@@ -32,8 +31,8 @@ COPY container_files/shibboleth/shibboleth.repo /etc/yum.repos.d/security:shibbo
 RUN dnf -y install shibboleth-$version\* \
       && dnf clean all
       
-ADD ./container_files/httpd/*.conf /etc/httpd/conf.d/
-ADD ./container_files/shibboleth/* /etc/shibboleth/
+COPY container_files/httpd/*.conf /etc/httpd/conf.d/
+COPY container_files/shibboleth/* /etc/shibboleth/
 
 RUN openssl req -new -nodes -newkey rsa:2048 -subj "/commonName=localhost.localdomain" -batch -keyout /etc/pki/tls/private/localhost.key -out localhost.csr
 RUN openssl x509 -req -days 1825 -in localhost.csr -signkey /etc/pki/tls/private/localhost.key -out /etc/pki/tls/certs/localhost.crt
@@ -42,14 +41,14 @@ RUN sed -i '/^[[:space:]]*CustomLog/s/^/#/' /etc/httpd/conf/httpd.conf
 
 # add a basic page to shibb's default protected directory
 RUN mkdir -p /var/www/html/secure/; mkdir -p /opt/tier/
-ADD container_files/httpd/index.html /var/www/html/secure/
+COPY container_files/httpd/index.html /var/www/html/secure/
 
 # setup crond and supervisord
-ADD container_files/system/startup.sh /usr/local/bin/
-ADD container_files/system/setupcron.sh /usr/local/bin/
-ADD container_files/system/setenv.sh /opt/tier/
-ADD container_files/system/sendtierbeacon.sh /usr/local/bin/
-ADD container_files/system/supervisord.conf /etc/supervisord.conf
+COPY container_files/system/startup.sh /usr/local/bin/
+COPY container_files/system/setupcron.sh /usr/local/bin/
+COPY container_files/system/setenv.sh /opt/tier/
+COPY container_files/system/sendtierbeacon.sh /usr/local/bin/
+COPY container_files/system/supervisord.conf /etc/supervisord.conf
 RUN mkdir -p /var/run/shibboleth && mkdir -p /etc/supervisor/conf.d  \
     && chmod +x /usr/local/bin/setupcron.sh \
     && chmod +x /usr/local/bin/sendtierbeacon.sh \
