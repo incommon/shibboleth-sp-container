@@ -127,8 +127,20 @@ so `require valid-user` would need extra configuration. The image ships this exa
 Because the Hub is a Shibboleth IdP, the SAML identity lives on that side:
 
 - `/opt/shibboleth-idp/conf/sp/` — `sp.properties`, `agents.xml`, `credentials.xml`, `saml.properties`
+- `/opt/shibboleth-idp/conf/attribute-filter.xml` — which attributes reach your app (see below)
 - `/opt/shibboleth-idp/credentials/` — signing/encryption keys (the SP's SAML keypair lives under
   `credentials/sp/`)
+
+**Releasing attributes to your app.** The Hub decodes the attributes in the incoming assertion and
+then runs them through its **inbound** attribute filter (`conf/attribute-filter.xml`) before the Agent
+exposes them to your application (as request environment variables, keyed by each attribute's internal
+id). The image ships the stock Shibboleth **example** filter, which releases almost nothing by default,
+so you normally **supply your own `attribute-filter.xml`** permitting the attributes your app needs.
+Note that `sp.saml.acceptUnfilteredAttributes` (in `conf/sp/saml.properties`) only lets through
+attributes that have **no** rule — an attribute the filter *does* mention is still subject to its rule,
+so e.g. `mail` is decoded but dropped unless your filter permits it. (An attribute also has to match a
+transcoding rule in `conf/attributes/` to be decoded at all; the registry keys on the internal
+attribute id, e.g. `sn` → `urn:oid:2.5.4.4`.)
 
 > **Known limitation (pre-release):** the Hub's SAML signing keypair is generated at image
 > **build** time using the build host's hostname as the certificate CN. For a real deployment you

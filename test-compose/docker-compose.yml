@@ -1,0 +1,82 @@
+# Local SAML-login federation for the SP4 Agent+Hub image under test.
+#
+# Roles are SWAPPED vs the shib-idp repo's test-compose: here the image UNDER
+# TEST is the SP (the `sp` service, built FROM SP_TEST_IMAGE); the `idp` + `data`
+# services (copied from the shib-idp repo) are the fixed login IdP + LDAP store.
+#
+#   browser -> sp  (SP4 agent/hub, https://sp4.example.edu:8443/secure)
+#           -> idp (https://idp.example.edu/idp, login kwhite / password)
+#           -> back to sp, which shows the released `mail` attribute
+#
+# The federation hostnames (idp.example.edu, sp4.example.edu) must resolve to
+# loopback; the e2e fixture maps them in /etc/hosts.
+services:
+  idp:
+    # Fixed login IdP (not the image under test). Built FROM a published shib-idp
+    # release + the test config copied from that repo.
+    build:
+      context: ./idp/
+      args:
+        BASE_IMAGE: ${IDP_IMAGE:-i2incommon/shib-idp:latest5}
+        TOMCFG: ./container_files/config/tomcat
+        TOMCERT: ./container_files/credentials/tomcat
+        TOMWWWROOT: ./container_files/wwwroot
+        SHBCFG: ./container_files/config/shib-idp/conf
+        SHBCREDS: ./container_files/credentials/shib-idp
+        SHBVIEWS: ./container_files/config/shib-idp/views
+        SHBEDWAPP: ./container_files/config/shib-idp/edit-webapp
+        SHBMSGS: ./container_files/config/shib-idp/messages
+        SHBMD: ./container_files/config/shib-idp/metadata
+    depends_on:
+      - data
+    networks:
+      - front
+      - back
+    ports:
+      # IdP on 127.0.0.1:443 (idp.example.edu). The SP uses a separate loopback
+      # IP (below) so both can serve on 443 and the Agent's natural :443 URLs
+      # (ACS https://sptest.example.edu/Shibboleth.sso/Validate) match its metadata.
+      - "127.0.0.1:443:443"
+
+  data:
+    # 389DS LDAP with the test users (kwhite / password, releases mail).
+    build: ./data/
+    expose:
+      - "389"
+    networks:
+      - back
+    ports:
+      - "389:389"
+    volumes:
+      - shibsp_ldap:/var/lib/dirsrv
+
+  sp:
+    # The SP4 all-in-one image UNDER TEST, configured as a SAML SP. CI sets
+    # SP_TEST_IMAGE to the freshly-built local tag; the default lets a bare
+    # `docker compose up` work locally.
+    build:
+      context: ./sp/
+      args:
+        BASE_IMAGE: ${SP_TEST_IMAGE:-i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky10_multiarch}
+    environment:
+      - SERVER_NAME=sptest.example.edu
+    depends_on:
+      - idp
+    networks:
+      - front
+      - back
+    ports:
+      # SP on a distinct loopback IP, also on 443, so the Agent's ACS URL has no
+      # port and matches the metadata registered at the IdP (sptest.example.edu
+      # resolves to 127.0.0.2 in the e2e's /etc/hosts).
+      - "127.0.0.2:443:443"
+
+networks:
+  front:
+    driver: bridge
+  back:
+    driver: bridge
+
+volumes:
+  shibsp_ldap:
+    driver: local

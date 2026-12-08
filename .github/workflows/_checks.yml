@@ -193,17 +193,39 @@ jobs:
           cache: pip
           cache-dependency-path: tests/requirements-dev.txt
 
-      - name: Install test dependencies
-        run: pip install -r tests/requirements-dev.txt
+      - name: Install test dependencies + Chromium
+        run: |
+          pip install -r tests/requirements-dev.txt
+          # Bundled Chromium works on both amd64 and arm64 (no arm64 Chrome exists).
+          python -m playwright install --with-deps chromium
 
-      - name: Run pytest (container checks)
-        # SP_TEST_IMAGE points conftest.py at the image just built above. It boots
-        # the container and asserts the Agent reaches the co-located Hub
-        # (/Shibboleth.sso/Status reports OK). The full SAML login e2e (Playwright
-        # + test-compose) is added separately.
+      - name: Map federation hostnames to loopback
+        # The SP and IdP both serve on 443, on separate loopback IPs, so the
+        # Agent's ACS URL has no port and matches the registered metadata.
+        run: |
+          echo "127.0.0.1 idp.example.edu"   | sudo tee -a /etc/hosts
+          echo "127.0.0.2 sptest.example.edu" | sudo tee -a /etc/hosts
+
+      - name: Run pytest (container checks + SAML login e2e)
+        # SP_TEST_IMAGE points conftest.py (and the compose BASE_IMAGE arg) at the
+        # image just built above. Container tests boot it; the e2e brings up the
+        # full SP+IdP+LDAP stack and drives a real login. Fatal on any failure.
         env:
           SP_TEST_IMAGE: shibboleth_sp_${{ env.TAG }}
-        run: pytest -c tests/pytest.ini tests
+        run: |
+          pytest -c tests/pytest.ini tests \
+            --screenshot=only-on-failure \
+            --tracing=retain-on-failure \
+            --output=test-results
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.arch }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Trivy SARIF (report -> Security tab)
         uses: aquasecurity/trivy-action@v0.36.0

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Hub-side (SAML SP) INBOUND attribute filter for the e2e test SP.
+
+    The SP4 Hub decodes the attributes in the incoming assertion and then runs
+    THIS filter over them before they are handed to the Agent. The base image
+    ships the stock IdP example filter, whose only `mail` rule is gated on a
+    metadata entity-attribute tag (releaseAllValues=mail) that our fixture IdP
+    does not advertise, so with that stock filter `mail` is decoded but then
+    dropped (0 values permitted), while `givenName` survives only because it has
+    no rule at all and sp.saml.acceptUnfilteredAttributes=true lets unmentioned
+    attributes through.
+
+    acceptUnfilteredAttributes only covers attributes with NO rule; an attribute
+    that HAS a rule is still subject to it. So to deliver `mail` we replace the
+    stock filter with one that explicitly permits the attributes this SP
+    consumes. This mirrors what a real SP4 deployer configures on the Hub.
+-->
+<AttributeFilterPolicyGroup id="ShibbolethFilterPolicy"
+        xmlns="urn:mace:shibboleth:2.0:afp"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="urn:mace:shibboleth:2.0:afp http://shibboleth.net/schema/idp/shibboleth-afp.xsd">
+
+    <!-- Permit the attributes we expect. This SP trusts exactly one IdP, so an
+         unconditional policy is appropriate (and avoids Issuer/Requester matcher
+         ambiguity on the consuming side). -->
+    <AttributeFilterPolicy id="testIdP-inbound">
+        <PolicyRequirementRule xsi:type="ANY" />
+
+        <AttributeRule attributeID="mail" permitAny="true" />
+        <AttributeRule attributeID="givenName" permitAny="true" />
+        <AttributeRule attributeID="sn" permitAny="true" />
+        <AttributeRule attributeID="eduPersonPrincipalName" permitAny="true" />
+    </AttributeFilterPolicy>
+
+</AttributeFilterPolicyGroup>
