@@ -12,7 +12,7 @@ name: Checks
 # so a step resolves the current snapshot URLs and passes them as build args.
 #
 # Tag model (branch-driven, no git tags): master -> latest ; else -> branch name,
-# so a push to 4.0.0beta1_..._rocky10_multiarch publishes that tag of
+# so a push to 4.0.0beta1_..._rocky9_multiarch publishes that tag of
 # i2incommon/shibboleth_sp (preserving the downstream FROM pattern).
 
 on:

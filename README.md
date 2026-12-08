@@ -62,7 +62,7 @@ the baked default file is unmodified, so env settings never clobber a file you s
 A minimal downstream `Dockerfile`:
 
 ```dockerfile
-FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky9_multiarch
 
 # 1. Your application content (served behind the Agent)
 COPY myapp/ /var/www/html/
@@ -158,7 +158,7 @@ The secret should come from an env var or a mount — **never baked into an imag
 ## Migrating a 3.x downstream to v4
 
 If your application image today starts with
-`FROM i2incommon/shibboleth_sp:3.6.1_11302026_rocky10_multiarch` and copies `shibboleth2.xml`,
+`FROM i2incommon/shibboleth_sp:3.6.1_11302026_rocky9_multiarch` and copies `shibboleth2.xml`,
 `attribute-map.xml`, keys and metadata into `/etc/shibboleth/`, note that v4 **relocates almost all
 of that**: the SAML work now runs in the Hub (a Shibboleth IdP), and `/etc/shibboleth/*` no longer
 exists. Your application content and Apache protection rules mostly carry over unchanged; the SAML
@@ -192,7 +192,7 @@ endpoints you have two choices:
 
 ```dockerfile
 # --- 3.x downstream (before) ---
-FROM i2incommon/shibboleth_sp:3.6.1_11302026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:3.6.1_11302026_rocky9_multiarch
 COPY shibboleth2.xml   /etc/shibboleth/shibboleth2.xml
 COPY attribute-map.xml /etc/shibboleth/attribute-map.xml
 COPY sp-signing.crt sp-signing.key sp-encrypt.crt sp-encrypt.key /etc/shibboleth/
@@ -203,7 +203,7 @@ COPY myapp/            /var/www/html/
 
 ```dockerfile
 # --- v4 downstream (after) ---
-FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky9_multiarch
 
 # App content + Apache protection — largely unchanged
 COPY myapp/             /var/www/html/
@@ -241,7 +241,7 @@ COPY handlers.ini                  /etc/shibboleth-sp/handlers.ini
 ## Image tags & architecture
 
 - Multi-arch manifests for **linux/amd64** and **linux/arm64**.
-- The tag is the build **branch name**, e.g. `4.0.0beta1_12072026_rocky10_multiarch`
+- The tag is the build **branch name**, e.g. `4.0.0beta1_12072026_rocky9_multiarch`
   (`<SP4 version>_<MMDDYYYY>_<os>_multiarch`). **Pin a specific tag** in your downstream `FROM`.
 
 ## Building the image (maintainers)
