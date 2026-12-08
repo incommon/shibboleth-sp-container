@@ -155,6 +155,89 @@ Hub, overlay `agent.ini` (or set the env vars) with `AGENT_AUTH_METHOD=basic`, `
 pointing at that Hub, `AGENT_ID`, the secret via `AGENT_SECRET`, and `HUB_CA_FILE` for TLS trust.
 The secret should come from an env var or a mount — **never baked into an image layer**.
 
+## Migrating a 3.x downstream to v4
+
+If your application image today starts with
+`FROM i2incommon/shibboleth_sp:3.6.1_11302026_rocky10_multiarch` and copies `shibboleth2.xml`,
+`attribute-map.xml`, keys and metadata into `/etc/shibboleth/`, note that v4 **relocates almost all
+of that**: the SAML work now runs in the Hub (a Shibboleth IdP), and `/etc/shibboleth/*` no longer
+exists. Your application content and Apache protection rules mostly carry over unchanged; the SAML
+configuration moves to the Hub side.
+
+### What moves where
+
+| 3.x (`/etc/shibboleth/…`, `mod_shib`) | v4 equivalent |
+|---|---|
+| `shibboleth2.xml` — entityID, default IdP, sessions | **Agent** `/etc/shibboleth-sp/agent.ini` (+ `handlers.ini`, `request-map.xml`); **Hub** `/opt/shibboleth-idp/conf/sp/sp.properties` — `sp.issuer` = your entityID, `sp.defaultAuthority` = your IdP |
+| `attribute-map.xml` — SAML attribute → env/header id | **Gone on the SP side.** The Hub decodes attributes via its transcoding registry (`conf/attributes/`) and gates release with `conf/attribute-filter.xml`. Attributes reach your app as request environment variables keyed by each attribute's internal id (`mail`, `givenName`, `sn`, `eduPersonPrincipalName`, …) |
+| SP signing / encryption keys (`sp-*.pem`) | **Hub** `/opt/shibboleth-idp/credentials/sp/`, with paths set in `conf/sp/saml.properties` |
+| IdP / federation metadata (`<MetadataProvider>`) | **Hub** `conf/metadata-providers.xml` (+ files under `/opt/shibboleth-idp/metadata/`) |
+| Apache `<Location>` protection (`mod_shib`) | Same directives, now `mod_shib4` (`AuthType shibboleth` / `ShibRequestSetting requireSession 1` / `require shib-session`). `<RequestMapper>` / `<RequestMap>` protection → `/etc/shibboleth-sp/request-map.xml` |
+| ACS endpoint `/Shibboleth.sso/SAML2/POST` | `/Shibboleth.sso/Validate` by default — **see the metadata note below** |
+
+### Keep your existing IdP / federation metadata working
+
+v4's default assertion-consumer endpoint is `/Shibboleth.sso/Validate`, so the SP endpoints your IdP
+or federation already has on file no longer match. Your **entityID can stay the same**; for the
+endpoints you have two choices:
+
+- **Re-register / refresh your SP metadata** with the new v4 endpoints, or
+- **Turn on the SP3-compatible endpoints** so your existing metadata keeps working unchanged: overlay
+  `/etc/shibboleth-sp/handlers.ini` and uncomment the *"Legacy SSO/SLO endpoints for SP3
+  compatibility"* block (`[SAML2/POST]`, `[SAML2/Artifact]`, `[SAML2/POST-SimpleSign]`,
+  `[SLO/Redirect]`, `[SLO/POST]`). The Agent then still answers at the old `/Shibboleth.sso/SAML2/POST`
+  (etc.) paths your federation metadata points to.
+
+### Before / after
+
+```dockerfile
+# --- 3.x downstream (before) ---
+FROM i2incommon/shibboleth_sp:3.6.1_11302026_rocky10_multiarch
+COPY shibboleth2.xml   /etc/shibboleth/shibboleth2.xml
+COPY attribute-map.xml /etc/shibboleth/attribute-map.xml
+COPY sp-signing.crt sp-signing.key sp-encrypt.crt sp-encrypt.key /etc/shibboleth/
+COPY idp-metadata.xml  /etc/shibboleth/
+COPY httpd-shib.conf   /etc/httpd/conf.d/
+COPY myapp/            /var/www/html/
+```
+
+```dockerfile
+# --- v4 downstream (after) ---
+FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky10_multiarch
+
+# App content + Apache protection — largely unchanged
+COPY myapp/             /var/www/html/
+COPY shib4-protect.conf /etc/httpd/conf.d/shib4-protect.conf
+COPY tls/server.crt     /etc/pki/tls/certs/localhost.crt
+COPY tls/server.key     /etc/pki/tls/private/localhost.key
+
+# SAML identity now lives on the Hub
+COPY sp.properties saml.properties /opt/shibboleth-idp/conf/sp/
+COPY credentials/sp/               /opt/shibboleth-idp/credentials/sp/
+COPY metadata-providers.xml        /opt/shibboleth-idp/conf/metadata-providers.xml
+COPY idp-metadata.xml              /opt/shibboleth-idp/metadata/
+
+# Which attributes reach your app
+COPY attribute-filter.xml          /opt/shibboleth-idp/conf/attribute-filter.xml
+
+# Optional: reuse your existing federation metadata (see note above)
+COPY handlers.ini                  /etc/shibboleth-sp/handlers.ini
+```
+
+### Before you ship
+
+- **Re-test attribute consumption.** Attribute env-var names now come from the Hub's registry
+  (internal ids), not your old `attribute-map.xml`, and release is gated by the Hub's
+  `attribute-filter.xml` (see "Releasing attributes to your app"). Confirm the names your app reads —
+  and `REMOTE_USER` — still arrive.
+- **Supply your real SP keypair** under `credentials/sp/`; the built-in one is a self-signed
+  placeholder named for the build host (see Known limitations).
+- **Budget for the Hub.** The image carries a full IdP + JVM + Tomcat (~1 GB, default `-Xmx3000m`):
+  more RAM, and Tomcat needs ~30 s to deploy before `/Shibboleth.sso/Status` goes green.
+- **SELinux is not supported** by the v4 Agent.
+- **Pre-release:** the Agent is beta and the Hub plugins are SNAPSHOT — migrate and evaluate now, but
+  don't protect production yet.
+
 ## Image tags & architecture
 
 - Multi-arch manifests for **linux/amd64** and **linux/arm64**.
