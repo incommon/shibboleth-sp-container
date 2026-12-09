@@ -81,7 +81,7 @@ is required.
 - **Healthcheck** (`curl -k -f https://127.0.0.1/Shibboleth.sso/Status`) already
   reflects the Agent's *configured* Hub, so in external mode it naturally tracks
   the external Hub's reachability. No change.
-- **Ports:** only `443` is `EXPOSE`d; `:8080` was always loopback-only.
+- **Ports:** only `443` is `EXPOSED`; `:8080` was always loopback-only.
 - The base `startup.sh` log pipe `/tmp/logtomcat` is still created; it just stays
   idle. Harmless.
 
