@@ -7,7 +7,7 @@ Internet2 / InCommon upstream **Shibboleth Service Provider v4** container, publ
 same drop-in pattern — downstream application images start with
 `FROM i2incommon/shibboleth_sp:<tag>` and inherit a working SP.
 
-> ⚠️ **Pre-release — not for production yet.** The SP4 **Agent** is a beta, and the **Hub**
+> ⚠️ **Pre-release — not for production yet.** The SP4 **Agent** is a release candidate (rc1), and the **Hub**
 > plugins are still nightly SNAPSHOT builds. Use this for evaluation and migration prep, not
 > to protect important resources. Tags/behavior will change.
 
@@ -62,7 +62,7 @@ the baked default file is unmodified, so env settings never clobber a file you s
 A minimal downstream `Dockerfile`:
 
 ```dockerfile
-FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0rc1_12092026_rocky10_multiarch
 
 # 1. Your application content (served behind the Agent)
 COPY myapp/ /var/www/html/
@@ -203,7 +203,7 @@ COPY myapp/            /var/www/html/
 
 ```dockerfile
 # --- v4 downstream (after) ---
-FROM i2incommon/shibboleth_sp:4.0.0beta1_12072026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0rc1_12092026_rocky10_multiarch
 
 # App content + Apache protection — largely unchanged
 COPY myapp/             /var/www/html/
@@ -235,13 +235,13 @@ COPY handlers.ini                  /etc/shibboleth-sp/handlers.ini
 - **Budget for the Hub.** The image carries a full IdP + JVM + Tomcat (~1 GB, default `-Xmx3000m`):
   more RAM, and Tomcat needs ~30 s to deploy before `/Shibboleth.sso/Status` goes green.
 - **SELinux is not supported** by the v4 Agent.
-- **Pre-release:** the Agent is beta and the Hub plugins are SNAPSHOT — migrate and evaluate now, but
+- **Pre-release:** the Agent is a release candidate (rc1) and the Hub plugins are SNAPSHOT (0.0.5) — migrate and evaluate now, but
   don't protect production yet.
 
 ## Image tags & architecture
 
 - Multi-arch manifests for **linux/amd64** and **linux/arm64**.
-- The tag is the build **branch name**, e.g. `4.0.0beta1_12072026_rocky10_multiarch`
+- The tag is the build **branch name**, e.g. `4.0.0rc1_12092026_rocky10_multiarch`
   (`<SP4 version>_<MMDDYYYY>_<os>_multiarch`). **Pin a specific tag** in your downstream `FROM`.
 
 ## Building the image (maintainers)
@@ -262,7 +262,7 @@ Hub reaches GA, the Dockerfile switches from snapshot tarballs to `plugin.sh -I 
 
 ## Known limitations
 
-- **Pre-release:** Agent is beta; Hub plugins are SNAPSHOT (require IdP 5.3). Not for production.
+- **Pre-release:** Agent is rc1; Hub plugins are SNAPSHOT 0.0.5 (require IdP 5.3). Not for production.
 - The Hub's SAML keypair is build-host-named (see above) — regenerate at runtime.
 - Heavier than the 3.x image: it contains a full IdP + JVM + Tomcat (default heap `-Xmx3000m`,
   tune down for a per-app sidecar).

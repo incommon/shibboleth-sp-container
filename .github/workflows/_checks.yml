@@ -133,14 +133,14 @@ jobs:
       - name: Resolve latest Hub plugin snapshot URLs
         # The Hub plugins aren't released yet; install the current nightly
         # SNAPSHOT tarballs (one kept per version) resolved from maven-metadata.
-        # Bump SPV when upstream moves off 0.0.4. When the Hub reaches GA, drop
+        # Bump SPV when upstream moves off 0.0.5. When the Hub reaches GA, drop
         # this step and switch the Dockerfile to `plugin.sh -I <id>`.
         id: hub
         shell: bash
         run: |
           set -euo pipefail
           base="https://build.shibboleth.net/maven/snapshots/net/shibboleth/sp"
-          SPV="0.0.4-SNAPSHOT"
+          SPV="0.0.5-SNAPSHOT"
           resolve() {
             meta=$(curl -fsSL "$base/$1/$SPV/maven-metadata.xml" \
                    | tr '\n' ' ' | sed -E 's/>[[:space:]]+</></g')
