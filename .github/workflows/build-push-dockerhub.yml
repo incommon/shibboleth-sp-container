@@ -15,6 +15,12 @@ name: Build, test and push to Docker Hub
 #   - All branches trigger (a branch only builds once this file exists on it;
 #     new release branches must be cut from a branch that already has it)
 #   - The pytest container gate runs on BOTH arches before anything is pushed.
+#   - GOTCHA (branch rename/consolidation): a push that merely CREATES a branch
+#     pointing at commits already on the remote triggers nothing -- paths-ignore
+#     sees no changed files. To build such a branch, push a commit that touches a
+#     non-.md file (an --allow-empty commit won't do it). workflow_dispatch is not
+#     usable as a fallback until this file also exists on the repo DEFAULT branch
+#     (GitHub only shows "Run workflow" when the workflow is on the default branch).
 
 on:
   push:
