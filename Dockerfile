@@ -32,8 +32,8 @@ ARG maintainer=i2incommon
 ARG imagename=shibboleth_sp
 # SP4 Agent product version (Apache module / RPM). The Hub plugin snapshot is
 # tracked separately (HUB_* args below).
-ARG AGENT_VERSION=4.0.0beta1
-ARG TIERVERSION=20261207_rocky9_multiarch
+ARG AGENT_VERSION=4.0.0rc1
+ARG TIERVERSION=20261209_rocky9_multiarch
 
 LABEL Vendor="Internet2" \
       ImageType="Shibboleth SP4 Agent+Hub (all-in-one)" \
@@ -55,7 +55,7 @@ LABEL Vendor="Internet2" \
 # -----------------------------------------------------------------------------
 COPY container_files/shibboleth/shibboleth.repo /etc/yum.repos.d/security:shibboleth.repo
 RUN dnf -y install httpd mod_ssl openssl \
-    && dnf -y install shibboleth-sp \
+    && dnf -y install shibboleth-sp-${AGENT_VERSION} \
     && dnf clean all
 
 # Self-signed cert for httpd's TLS vhost (the base image only had a Tomcat cert).
