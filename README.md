@@ -103,6 +103,7 @@ unmodified** (a file you overlay is left untouched):
 | `HUB_CA_FILE` | — | PEM trust bundle for a networked Hub's TLS cert |
 | `SHIB_LOG_LEVEL` | `INFO` | Agent log level |
 | `SERVER_NAME` | `localhost` | httpd `ServerName` |
+| `SESSION_CACHE` | `cookie` (local Hub) / `filesystem` (external Hub) | Agent session store: `cookie` (encrypted, stateless), `filesystem`, or `storage` (see [Sessions](#sessions)) |
 | `INCOMMON_MDQ` | — | set truthy (`true`/`1`/`yes`/`on`) to pre-wire the InCommon MDQ metadata provider on the Hub (see [Metadata helpers](#metadata-helpers-localdynamic--incommon-mdq)) |
 | `ENV`, `USERTOKEN` | `dev`, `nothing` | InCommon log-format tags |
 
@@ -149,6 +150,34 @@ attribute id, e.g. `sn` → `urn:oid:2.5.4.4`.)
 > must regenerate/supply that keypair (and set your entityID + metadata) at container start —
 > similar to how the base IdP image handles its own credentials. This is being worked out as the
 > Hub firms up toward GA.
+
+### Sessions
+
+The Agent keeps the user's logged-in session in a session cache. This image defaults to
+**encrypted, stateless `cookie` sessions**: session data lives in the client (in one or more
+encrypted cookies), so there's no plaintext session state on disk and it's naturally cluster-ready.
+The Agent delegates the encrypt/decrypt to the co-located Hub, which the image already authorizes
+for the Hub's `sealer` utility operation (`sp.agent.authz.utilityOperations = sealer` in
+`conf/sp/sp.properties` — these Hub operations are blocked by default).
+
+**With an external Hub (`HUB_MODE=external`) the default flips to `filesystem`.** Cookie (and
+`storage`) sessions need the Hub to authorize the `sealer` operation, and we can't assume a Hub we
+don't control does so. `filesystem` is the only option that needs no Hub cooperation. If your
+external Hub *is* configured to authorize `sealer` for this Agent, set `SESSION_CACHE=cookie`
+explicitly.
+
+| `SESSION_CACHE` | Store | Needs Hub authz? |
+|---|---|---|
+| `cookie` | encrypted data in client cookies (default with co-located Hub) | yes — `sealer` |
+| `filesystem` | files under `/var/cache/shibboleth-sp/sessions` (default with external Hub) | no |
+| `storage` | Hub-mediated `StorageService` (advanced) | yes — plus a StorageService bean on the Hub |
+
+```bash
+# Force plaintext file sessions even with the co-located Hub:
+docker run -d -p 443:443 -e SESSION_CACHE=filesystem i2incommon/shibboleth_sp:<this-branch>
+```
+
+See [`docs/sessions.md`](docs/sessions.md) for details.
 
 ### Metadata helpers (LocalDynamic + InCommon MDQ)
 

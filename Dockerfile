@@ -124,6 +124,18 @@ RUN mkdir -p /opt/shibboleth-idp/metadata/dynamic \
           /opt/shibboleth-idp/conf/.metadata-providers.xml.default
 
 # -----------------------------------------------------------------------------
+# 2c. Authorize the co-located Hub's "sealer" utility operation for Agents.
+#   The Agent's default session cache is "cookie" (encrypted, stateless), which
+#   delegates encrypt/decrypt to the Hub. These Hub utility operations are blocked
+#   by default; authorize sealer globally so the cookie default works out of the
+#   box. (For an EXTERNAL Hub, sp4-entrypoint.sh defaults sessions to filesystem,
+#   since that Hub's authz is not ours to set.) See UtilityOperations.
+# -----------------------------------------------------------------------------
+RUN sed -i -E 's|^#?[[:space:]]*sp\.agent\.authz\.utilityOperations[[:space:]]*=.*|sp.agent.authz.utilityOperations = sealer|' \
+        /opt/shibboleth-idp/conf/sp/sp.properties \
+    && grep -q '^sp.agent.authz.utilityOperations = sealer' /opt/shibboleth-idp/conf/sp/sp.properties
+
+# -----------------------------------------------------------------------------
 # 3. Port split
 #    Agent (httpd) owns 443 (public, browser-facing); Hub (Tomcat) moves to the
 #    loopback at :8080 -- the Hub's own documented default. The agent reaches it
