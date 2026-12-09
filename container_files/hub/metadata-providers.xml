@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SP4 all-in-one Hub metadata-providers.xml (pre-wired helpers).
+
+    Shipped by the shib-sp image on top of the base shib-idp config. It pre-wires
+    two metadata helpers for the Hub:
+
+      1. LocalDynamic (always on): the Hub loads metadata on demand from
+         %{idp.home}/metadata/dynamic. Deployers map (bind-mount, or COPY in a
+         downstream image) one <md:EntityDescriptor> per XML file into that
+         directory; new/changed files are picked up automatically on first request.
+         FILE NAMING: each file must be named the lowercase hex SHA-1 digest of the
+         entityID, suffixed ".xml". Generate it with:
+             printf '%s' 'https://idp.example.org/idp/shibboleth' | openssl sha1
+         (no trailing newline; note the printf, not echo).
+
+      2. InCommon MDQ (opt-in): sp4-entrypoint.sh injects an InCommon
+         DynamicHTTPMetadataProvider at the marker line below when the INCOMMON_MDQ
+         env var is set (true/1/yes/on), using the baked InCommon MDQ signing cert
+         at %{idp.home}/credentials/inc-md-cert-mdq.pem. When the var is unset the
+         marker line is simply removed.
+
+    Downstream deployers may OVERLAY this whole file (COPY in a downstream Dockerfile
+    or bind-mount at runtime); sp4-entrypoint.sh then leaves it untouched (an
+    overlaid file always wins), exactly like agent.ini.
+
+    LocalDynamic is listed first so local files take precedence over InCommon metadata.
+-->
+<MetadataProvider id="ShibbolethMetadata" xsi:type="ChainingMetadataProvider"
+    xmlns="urn:mace:shibboleth:2.0:metadata"
+    xmlns:security="urn:mace:shibboleth:2.0:security"
+    xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+    xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
+    xmlns:alg="urn:oasis:names:tc:SAML:metadata:algsupport"
+    xmlns:shibmd="urn:mace:shibboleth:metadata:1.0"
+    xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
+    xmlns:ds11="http://www.w3.org/2009/xmldsig11#"
+    xmlns:enc="http://www.w3.org/2001/04/xmlenc#"
+    xmlns:enc11="http://www.w3.org/2009/xmlenc11#"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="urn:mace:shibboleth:2.0:metadata http://shibboleth.net/schema/idp/shibboleth-metadata.xsd
+                        urn:mace:shibboleth:2.0:security http://shibboleth.net/schema/idp/shibboleth-security.xsd
+                        urn:oasis:names:tc:SAML:2.0:assertion http://docs.oasis-open.org/security/saml/v2.0/saml-schema-assertion-2.0.xsd
+                        urn:oasis:names:tc:SAML:2.0:metadata http://docs.oasis-open.org/security/saml/v2.0/saml-schema-metadata-2.0.xsd
+                        urn:oasis:names:tc:SAML:metadata:algsupport http://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-metadata-algsupport-v1.0.xsd
+                        urn:mace:shibboleth:metadata:1.0 http://shibboleth.net/schema/idp/shibboleth-metadata-1.0.xsd
+                        http://www.w3.org/2000/09/xmldsig# http://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd
+                        http://www.w3.org/2009/xmldsig11# http://www.w3.org/TR/2013/REC-xmldsig-core1-20130411/xmldsig11-schema.xsd
+                        http://www.w3.org/2001/04/xmlenc# http://www.w3.org/TR/xmlenc-core/xenc-schema.xsd
+                        http://www.w3.org/2009/xmlenc11# http://www.w3.org/TR/2013/REC-xmlenc-core1-20130411/xenc-schema-11.xsd"
+    sortKey="1">
+
+    <!-- 1. LocalDynamic: on-demand local metadata from %{idp.home}/metadata/dynamic.
+         See the header note above for the required SHA-1 file-naming convention. -->
+    <MetadataProvider id="LocalDynamic" xsi:type="LocalDynamicMetadataProvider"
+                      sourceDirectory="%{idp.home}/metadata/dynamic"
+                      refreshDelayFactor="0.02" maxCacheDuration="PT8H" maxIdleEntityData="PT30M" />
+
+    <!-- 2. InCommon MDQ (opt-in): the next line is the injection marker. When the
+         INCOMMON_MDQ env var is set, sp4-entrypoint.sh replaces it with an InCommon
+         DynamicHTTPMetadataProvider; otherwise the line is removed. Keep the marker
+         if you want env-driven MDQ to keep working. -->
+    <!-- @INCOMMON_MDQ@ -->
+
+</MetadataProvider>

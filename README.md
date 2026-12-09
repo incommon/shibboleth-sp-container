@@ -103,6 +103,7 @@ unmodified** (a file you overlay is left untouched):
 | `HUB_CA_FILE` | — | PEM trust bundle for a networked Hub's TLS cert |
 | `SHIB_LOG_LEVEL` | `INFO` | Agent log level |
 | `SERVER_NAME` | `localhost` | httpd `ServerName` |
+| `INCOMMON_MDQ` | — | set truthy (`true`/`1`/`yes`/`on`) to pre-wire the InCommon MDQ metadata provider on the Hub (see [Metadata helpers](#metadata-helpers-localdynamic--incommon-mdq)) |
 | `ENV`, `USERTOKEN` | `dev`, `nothing` | InCommon log-format tags |
 
 ### Protecting your app
@@ -148,6 +149,35 @@ attribute id, e.g. `sn` → `urn:oid:2.5.4.4`.)
 > must regenerate/supply that keypair (and set your entityID + metadata) at container start —
 > similar to how the base IdP image handles its own credentials. This is being worked out as the
 > Hub firms up toward GA.
+
+### Metadata helpers (LocalDynamic + InCommon MDQ)
+
+The image ships a Hub `metadata-providers.xml` that pre-wires two helpers so you rarely have to
+write one from scratch. (As with every baked file, if you **overlay** your own
+`metadata-providers.xml` the entrypoint leaves it alone — yours wins.) See
+[`docs/metadata-helpers.md`](docs/metadata-helpers.md) for details.
+
+**1. LocalDynamic (always on).** The Hub loads metadata on demand from
+`/opt/shibboleth-idp/metadata/dynamic`. Map one `<EntityDescriptor>` per XML file into that
+directory (bind-mount at runtime, or `COPY` in a downstream image) and it's picked up automatically
+on first use — no restart. **File naming matters:** each file must be named the lowercase hex SHA-1
+of the entityID, suffixed `.xml`:
+
+```bash
+printf '%s' 'https://idp.example.org/idp/shibboleth' | openssl sha1
+# -> 2f1e...<hash>  ->  save the metadata as 2f1e...<hash>.xml in metadata/dynamic/
+```
+
+LocalDynamic is listed first, so a local file overrides the same entity from InCommon.
+
+**2. InCommon MDQ (opt-in).** Set `INCOMMON_MDQ=true` (or `1`/`yes`/`on`) and the entrypoint injects
+the InCommon per-entity MDQ provider (`https://mdq.incommon.org/`), validated with the baked InCommon
+MDQ signing cert at `/opt/shibboleth-idp/credentials/inc-md-cert-mdq.pem`. Unset, no MDQ is wired and
+only LocalDynamic is active.
+
+```bash
+docker run -d -p 443:443 -e INCOMMON_MDQ=true i2incommon/shibboleth_sp:<this-branch>
+```
 
 ### Pointing at an external (shared) Hub — advanced
 

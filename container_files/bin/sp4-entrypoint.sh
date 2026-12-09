@@ -107,6 +107,51 @@ EOF
 fi
 
 # -----------------------------------------------------------------------------
+# Hub metadata-providers.xml: the baked default always wires a LocalDynamic
+# provider (%{idp.home}/metadata/dynamic). When INCOMMON_MDQ is set we also inject
+# the InCommon MDQ DynamicHTTPMetadataProvider at the marker. Regenerated from the
+# pristine default each boot (idempotent); a downstream-overlaid file (anything
+# that differs from the baked default / our last autogen) is left untouched.
+# -----------------------------------------------------------------------------
+MP_LIVE=/opt/shibboleth-idp/conf/metadata-providers.xml
+MP_PRISTINE=/opt/shibboleth-idp/conf/.metadata-providers.xml.default
+MP_AUTOGEN=/opt/shibboleth-idp/conf/.metadata-providers.xml.autogen
+if [ -f "$MP_PRISTINE" ]; then
+  if cmp -s "$MP_LIVE" "$MP_PRISTINE" || { [ -f "$MP_AUTOGEN" ] && cmp -s "$MP_LIVE" "$MP_AUTOGEN"; }; then
+    case "$(printf '%s' "${INCOMMON_MDQ:-}" | tr '[:upper:]' '[:lower:]')" in
+      1|true|yes|on)
+        mdq_tmp=$(mktemp)
+        cat > "$mdq_tmp" <<'XML'
+    <!-- InCommon Per-Entity Metadata Distribution Service (injected from INCOMMON_MDQ) -->
+    <MetadataProvider id="incommon" xsi:type="DynamicHTTPMetadataProvider"
+                  maxCacheDuration="PT24H" minCacheDuration="PT10M">
+      <MetadataFilter xsi:type="SignatureValidation" requireSignedRoot="true"
+                  certificateFile="%{idp.home}/credentials/inc-md-cert-mdq.pem" />
+      <MetadataFilter xsi:type="RequiredValidUntil" maxValidityInterval="P14D" />
+      <MetadataQueryProtocol>https://mdq.incommon.org/</MetadataQueryProtocol>
+    </MetadataProvider>
+XML
+        awk -v f="$mdq_tmp" '/@INCOMMON_MDQ@/{while((getline l < f)>0) print l; close(f); next} {print}' \
+            "$MP_PRISTINE" > "$MP_LIVE"
+        rm -f "$mdq_tmp"
+        echo "sp4-entrypoint: enabled InCommon MDQ metadata provider (INCOMMON_MDQ=${INCOMMON_MDQ})"
+        ;;
+      ""|0|false|no|off)
+        # MDQ off: strip the marker line; LocalDynamic stays.
+        awk '/@INCOMMON_MDQ@/{next} {print}' "$MP_PRISTINE" > "$MP_LIVE"
+        ;;
+      *)
+        echo "sp4-entrypoint: WARNING unrecognized INCOMMON_MDQ='${INCOMMON_MDQ}' -- treating as off" >&2
+        awk '/@INCOMMON_MDQ@/{next} {print}' "$MP_PRISTINE" > "$MP_LIVE"
+        ;;
+    esac
+    cp "$MP_LIVE" "$MP_AUTOGEN"
+  else
+    echo "sp4-entrypoint: custom metadata-providers.xml detected -- leaving it untouched"
+  fi
+fi
+
+# -----------------------------------------------------------------------------
 # Start (local) or suppress (external) the co-located Hub (Tomcat). supervisord
 # errors on a duplicate [program:tomcat] in an included file, so we toggle
 # autostart in the inherited base config in place -- idempotent, scoped to the

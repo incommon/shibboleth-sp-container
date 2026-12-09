@@ -106,6 +106,24 @@ RUN curl -fsSL -o ${SNAPSHOT_TRUSTSTORE} https://shibboleth.net/downloads/SHIBBO
     && /opt/shibboleth-idp/bin/build.sh -q -Didp.target.dir=/opt/shibboleth-idp
 
 # -----------------------------------------------------------------------------
+# 2b. Hub metadata helpers (pre-wired in the Hub's metadata-providers.xml)
+#   - LocalDynamic (always on): the Hub loads metadata on demand from
+#     /opt/shibboleth-idp/metadata/dynamic. Deployers map one EntityDescriptor per
+#     XML file into that dir at runtime (file name = lowercase hex SHA-1 of the
+#     entityID + ".xml"; see the file header for the openssl one-liner).
+#   - InCommon MDQ (opt-in): sp4-entrypoint.sh injects the InCommon
+#     DynamicHTTPMetadataProvider at container start when INCOMMON_MDQ is set,
+#     using the baked InCommon MDQ signing cert.
+#   The baked file is saved as .default so the entrypoint leaves a downstream
+#   overlay untouched (same guard as agent.ini).
+# -----------------------------------------------------------------------------
+COPY container_files/hub/metadata-providers.xml       /opt/shibboleth-idp/conf/metadata-providers.xml
+COPY container_files/shibboleth/inc-md-cert-mdq.pem   /opt/shibboleth-idp/credentials/inc-md-cert-mdq.pem
+RUN mkdir -p /opt/shibboleth-idp/metadata/dynamic \
+    && cp /opt/shibboleth-idp/conf/metadata-providers.xml \
+          /opt/shibboleth-idp/conf/.metadata-providers.xml.default
+
+# -----------------------------------------------------------------------------
 # 3. Port split
 #    Agent (httpd) owns 443 (public, browser-facing); Hub (Tomcat) moves to the
 #    loopback at :8080 -- the Hub's own documented default. The agent reaches it
