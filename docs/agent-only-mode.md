@@ -1,6 +1,8 @@
 # Agent-only / external-Hub mode (`HUB_MODE=external`)
 
-**Status:** Phase 1 implemented (branch `agent-only-mode`). Phases 2–3 proposed.
+**Status:** Phase 1 implemented; shipped on branch `sp4-enhancements` (consolidated with
+the metadata-helpers feature). Originally developed on the now-retired `agent-only-mode`
+branch. Phases 2–3 proposed.
 
 ## Goal
 

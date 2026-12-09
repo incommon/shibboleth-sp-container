@@ -1,6 +1,8 @@
 # Hub metadata helpers (LocalDynamic + InCommon MDQ)
 
-**Status:** implemented (branch `metadata-helpers`).
+**Status:** implemented; shipped on branch `sp4-enhancements` (consolidated with the
+agent-only / `HUB_MODE` feature). Originally developed on the now-retired
+`metadata-helpers` branch.
 
 Pre-wires two metadata providers into the all-in-one Hub's
 `metadata-providers.xml` so deployers rarely have to author one, while keeping
