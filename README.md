@@ -95,6 +95,7 @@ unmodified** (a file you overlay is left untouched):
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `HUB_MODE` | `local` | `local` runs the co-located Hub (Tomcat) on loopback:8080; `external` **disables** it so the image runs as a pure Agent against an external Hub (see below) |
 | `AGENT_ID` | `localhost` | Agent identity presented to the Hub |
 | `HUB_BASEURL` | `http://127.0.0.1:8080/idp/profile/sp/` | Hub remoting endpoint |
 | `AGENT_AUTH_METHOD` | `none` | `none` for the loopback Hub; `basic` for a networked Hub |
@@ -154,6 +155,42 @@ The all-in-one's embedded Hub is the default. To instead point the Agent at a se
 Hub, overlay `agent.ini` (or set the env vars) with `AGENT_AUTH_METHOD=basic`, `HUB_BASEURL`
 pointing at that Hub, `AGENT_ID`, the secret via `AGENT_SECRET`, and `HUB_CA_FILE` for TLS trust.
 The secret should come from an env var or a mount — **never baked into an image layer**.
+
+**Turn off the local Hub with `HUB_MODE=external`.** Pointing `HUB_BASEURL` at a remote Hub only
+changes *where the Agent sends its remoting traffic* — by itself it does **not** stop the
+co-located Tomcat/IdP Hub, which keeps starting on loopback:8080 and consuming the JVM/heap and
+boot time for nothing. Set `HUB_MODE=external` to run as a **pure Agent**: Tomcat is not started,
+only httpd (the Agent) on 443. External mode requires a Hub target — set `HUB_BASEURL` (or overlay
+`agent.ini`), or the container exits at start with an error rather than boot an Agent aimed at the
+Hub it just disabled.
+
+```dockerfile
+# Downstream: Agent-only image pointed at a shared Hub
+FROM i2incommon/shibboleth_sp:<this-branch>
+ENV HUB_MODE=external \
+    AGENT_ID=sp.example.edu \
+    HUB_BASEURL=https://hub.example.edu/idp/profile/sp/ \
+    AGENT_AUTH_METHOD=basic \
+    AGENT_SECRET_ENV=AGENT_SECRET
+# ...plus your app content, a real 443 cert, and HUB_CA_FILE for the Hub's TLS trust.
+# Supply AGENT_SECRET at run time (env or mount) — never bake it into a layer.
+```
+
+```bash
+# Or entirely at run time:
+docker run -d -p 443:443 \
+  -e HUB_MODE=external \
+  -e AGENT_ID=sp.example.edu \
+  -e HUB_BASEURL=https://hub.example.edu/idp/profile/sp/ \
+  -e AGENT_AUTH_METHOD=basic \
+  -e AGENT_SECRET=... \
+  i2incommon/shibboleth_sp:<this-branch>
+```
+
+> **Note (current image):** `HUB_MODE=external` suppresses the Tomcat process and the :8080
+> listener — the big savings (no JVM, no Hub heap). The IdP war is still rebuilt once at start
+> (inherited from the base image's `startup.sh`); that minor cost, and a truly slim Agent-only
+> image built from a non-IdP base, are tracked in [`docs/agent-only-mode.md`](docs/agent-only-mode.md).
 
 ## Migrating a 3.x downstream to v4
 
@@ -265,5 +302,7 @@ Hub reaches GA, the Dockerfile switches from snapshot tarballs to `plugin.sh -I 
 - **Pre-release:** Agent is rc1; Hub plugins are SNAPSHOT 0.0.5 (require IdP 5.3). Not for production.
 - The Hub's SAML keypair is build-host-named (see above) — regenerate at runtime.
 - Heavier than the 3.x image: it contains a full IdP + JVM + Tomcat (default heap `-Xmx3000m`,
-  tune down for a per-app sidecar).
+  tune down for a per-app sidecar). For an external-Hub deployment, `HUB_MODE=external` avoids
+  running the JVM/Tomcat entirely (the image still *contains* the IdP; a non-IdP-based slim Agent
+  image is future work — see [`docs/agent-only-mode.md`](docs/agent-only-mode.md)).
 - SELinux is **not** supported by the SP4 Agent.

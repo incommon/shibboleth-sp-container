@@ -8,6 +8,15 @@
 # knobs, but only while the baked defaults are still in place. Then we hand off
 # to the base image's startup.sh (which rebuilds the war, sets up the TIER log
 # pipes, and execs supervisord: tomcat + cron + httpd).
+#
+# HUB_MODE selects the deployment shape:
+#   local    (default) run the co-located Hub (Tomcat) on loopback:8080.
+#   external run as a pure Agent against an EXTERNAL Hub; the local Hub (Tomcat)
+#            is not started. Set HUB_BASEURL to the external Hub (and normally
+#            AGENT_AUTH_METHOD=basic + AGENT_SECRET_ENV + HUB_CA_FILE), or
+#            overlay agent.ini. HUB_MODE governs whether Tomcat starts; the
+#            agent.ini knobs govern where the Agent points -- they are
+#            independent, so external mode works either way.
 set -eu
 
 CONF=/etc/shibboleth-sp
@@ -15,11 +24,38 @@ LIVE="$CONF/agent.ini"
 PRISTINE="$CONF/.agent.ini.default"
 AUTOGEN="$CONF/.agent.ini.autogen"
 
+# HUB_MODE: "local" (default) or "external". Normalize and validate.
+HUB_MODE="$(printf '%s' "${HUB_MODE:-local}" | tr '[:upper:]' '[:lower:]')"
+case "$HUB_MODE" in
+  local|external) ;;
+  *) echo "sp4-entrypoint: invalid HUB_MODE='${HUB_MODE}' (expected 'local' or 'external')" >&2; exit 1 ;;
+esac
+
+# Fail fast: external mode needs a Hub target, or it would aim the Agent at the
+# loopback Hub we are about to disable. A downstream-overlaid agent.ini is
+# trusted (we cannot easily parse it); otherwise HUB_BASEURL must be set.
+if [ "$HUB_MODE" = external ]; then
+  overlaid=false
+  cmp -s "$LIVE" "$PRISTINE" || { [ -f "$AUTOGEN" ] && cmp -s "$LIVE" "$AUTOGEN"; } || overlaid=true
+  if [ -z "${HUB_BASEURL:-}" ] && [ "$overlaid" = false ]; then
+    echo "sp4-entrypoint: HUB_MODE=external requires HUB_BASEURL (or an overlaid agent.ini) pointing at your external Hub; refusing to start a hub-less Agent aimed at a disabled loopback Hub." >&2
+    exit 1
+  fi
+  case "${HUB_BASEURL:-}" in
+    *127.0.0.1*|*localhost*)
+      echo "sp4-entrypoint: WARNING HUB_MODE=external but HUB_BASEURL='${HUB_BASEURL:-}' is loopback -- the local Hub is disabled, so the Agent will have no Hub to reach." >&2
+      ;;
+  esac
+fi
+
 # Did the operator set any agent.ini override var?
 agent_overrides_set=false
 for v in AGENT_ID HUB_BASEURL AGENT_AUTH_METHOD SHIB_LOG_LEVEL AGENT_SECRET_ENV HUB_CA_FILE; do
   if eval "[ -n \"\${$v:-}\" ]"; then agent_overrides_set=true; fi
 done
+# External mode should also regenerate agent.ini for the remote Hub (unless a
+# custom agent.ini has been overlaid -- the cmp guard below still protects it).
+if [ "$HUB_MODE" = external ]; then agent_overrides_set=true; fi
 
 if [ "$agent_overrides_set" = true ]; then
   # Only regenerate if the live file is still ours (the baked default, or what
@@ -68,6 +104,28 @@ ServerName ${SERVER_NAME}
 UseCanonicalName On
 EOF
   echo "sp4-entrypoint: set ServerName=${SERVER_NAME}"
+fi
+
+# -----------------------------------------------------------------------------
+# Start (local) or suppress (external) the co-located Hub (Tomcat). supervisord
+# errors on a duplicate [program:tomcat] in an included file, so we toggle
+# autostart in the inherited base config in place -- idempotent, scoped to the
+# tomcat block. (The Agent's httpd is added separately via conf.d and is
+# unaffected.) The war is still rebuilt by startup.sh either way; external mode
+# only suppresses the JVM/Tomcat process and the :8080 listener.
+# -----------------------------------------------------------------------------
+SUPERVISORD_CONF=/etc/supervisor/supervisord.conf
+if [ "$HUB_MODE" = external ]; then want=false; else want=true; fi
+if [ -f "$SUPERVISORD_CONF" ]; then
+  sed -i "/^\[program:tomcat\]/,/^\[/{s/^autostart=true\$/autostart=${want}/;s/^autostart=false\$/autostart=${want}/}" "$SUPERVISORD_CONF"
+  # Defensive: if the base ever ships the tomcat block without an autostart line,
+  # inject one so external mode cannot silently fall back to the default (true).
+  if ! awk '/^\[program:tomcat\]/{f=1;next} /^\[/{f=0} f&&/^autostart=/{found=1} END{exit !found}' "$SUPERVISORD_CONF"; then
+    sed -i "/^\[program:tomcat\]/a autostart=${want}" "$SUPERVISORD_CONF"
+  fi
+  echo "sp4-entrypoint: HUB_MODE=${HUB_MODE} -- co-located Hub (Tomcat) autostart=${want}"
+else
+  echo "sp4-entrypoint: WARNING ${SUPERVISORD_CONF} not found; cannot set Tomcat autostart" >&2
 fi
 
 exec /usr/bin/startup.sh
