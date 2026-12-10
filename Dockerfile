@@ -33,7 +33,7 @@ ARG imagename=shibboleth_sp
 # SP4 Agent product version (Apache module / RPM). The Hub plugin snapshot is
 # tracked separately (HUB_* args below).
 ARG AGENT_VERSION=4.0.0rc1
-ARG TIERVERSION=20261209_rocky10_multiarch
+ARG TIERVERSION=20261210_rocky10_multiarch
 
 LABEL Vendor="Internet2" \
       ImageType="Shibboleth SP4 Agent+Hub (all-in-one)" \
