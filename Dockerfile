@@ -22,10 +22,10 @@
 
 # The shib-idp image is tagged by its (sanitized) BRANCH NAME, not a version
 # string. Point this at whatever shib-idp release tag is actually published
-# (e.g. today's branch build i2incommon/shib-idp:ghec-migration-rocky10, or a
-# release branch i2incommon/shib-idp:5.3.0_20261202_rocky10_multiarch).
+# (e.g. today's branch build i2incommon/shib-idp:ghec-migration-rocky9, or a
+# release branch i2incommon/shib-idp:5.3.0_<date>_rocky9_multiarch).
 # Override at build time with:  --build-arg IDP_BASE=...
-ARG IDP_BASE=i2incommon/shib-idp:5.3.0_20261202_rocky10_multiarch
+ARG IDP_BASE=i2incommon/shib-idp:ghec-migration-rocky9
 FROM --platform=$TARGETPLATFORM ${IDP_BASE}
 
 ARG maintainer=i2incommon
@@ -33,12 +33,12 @@ ARG imagename=shibboleth_sp
 # SP4 Agent product version (Apache module / RPM). The Hub plugin snapshot is
 # tracked separately (HUB_* args below).
 ARG AGENT_VERSION=4.0.0rc1
-ARG TIERVERSION=20261209_rocky10_multiarch
+ARG TIERVERSION=20261209_rocky9_multiarch
 
 LABEL Vendor="Internet2" \
       ImageType="Shibboleth SP4 Agent+Hub (all-in-one)" \
       ImageName=$imagename \
-      ImageOS=rocky10 \
+      ImageOS=rocky9 \
       Version=$AGENT_VERSION
 
 # -----------------------------------------------------------------------------
@@ -49,12 +49,15 @@ LABEL Vendor="Internet2" \
 #       - mod_shib4.so  -> /usr/lib64/shibboleth-sp
 #       - config        -> /etc/shibboleth-sp   (agent.ini, handlers.ini)
 #       - apache conf   -> /etc/httpd/conf.d/shib4.conf
-#    Reuses the existing rockylinux10 mirrorlist repo file from the 3.x tree.
+#    Reuses the existing rockylinux9 mirrorlist repo file from the 3.x tree.
 #    TODO: pin to the beta once the exact RPM version-release string is known,
 #          e.g. shibboleth-sp-4.0.0\* (confirm against the repo metadata).
 # -----------------------------------------------------------------------------
 COPY container_files/shibboleth/shibboleth.repo /etc/yum.repos.d/security:shibboleth.repo
-RUN dnf -y install httpd mod_ssl openssl \
+# diffutils provides `cmp`, used by sp4-entrypoint.sh's overlay-wins guard. It is
+# NOT present on the minimal Rocky 9 base (and only incidentally on Rocky 10), so
+# install it explicitly on both for deterministic behavior.
+RUN dnf -y install httpd mod_ssl openssl diffutils \
     && dnf -y install shibboleth-sp-${AGENT_VERSION} \
     && dnf clean all
 
