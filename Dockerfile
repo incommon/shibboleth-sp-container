@@ -57,7 +57,7 @@ COPY container_files/shibboleth/shibboleth.repo /etc/yum.repos.d/security:shibbo
 # diffutils provides `cmp`, used by sp4-entrypoint.sh's overlay-wins guard. It is
 # NOT present on the minimal Rocky 9 base (and only incidentally on Rocky 10), so
 # install it explicitly on both for deterministic behavior.
-RUN dnf -y install httpd mod_ssl openssl diffutils \
+RUN dnf -y --nobest install httpd mod_ssl openssl diffutils \
     && dnf -y install shibboleth-sp-${AGENT_VERSION} \
     && dnf clean all
 
