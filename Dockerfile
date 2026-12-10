@@ -54,7 +54,10 @@ LABEL Vendor="Internet2" \
 #          e.g. shibboleth-sp-4.0.0\* (confirm against the repo metadata).
 # -----------------------------------------------------------------------------
 COPY container_files/shibboleth/shibboleth.repo /etc/yum.repos.d/security:shibboleth.repo
-RUN dnf -y install httpd mod_ssl openssl \
+# diffutils provides `cmp`, used by sp4-entrypoint.sh's overlay-wins guard. It is
+# NOT present on the minimal Rocky 9 base (and only incidentally on Rocky 10), so
+# install it explicitly on both for deterministic behavior.
+RUN dnf -y install httpd mod_ssl openssl diffutils \
     && dnf -y install shibboleth-sp-${AGENT_VERSION} \
     && dnf clean all
 
