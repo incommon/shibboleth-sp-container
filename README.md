@@ -62,7 +62,7 @@ the baked default file is unmodified, so env settings never clobber a file you s
 A minimal downstream `Dockerfile`:
 
 ```dockerfile
-FROM i2incommon/shibboleth_sp:4.0.0rc1_12092026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0rc1_12102026_rocky10_multiarch
 
 # 1. Your application content (served behind the Agent)
 COPY myapp/ /var/www/html/
@@ -299,7 +299,7 @@ COPY myapp/            /var/www/html/
 
 ```dockerfile
 # --- v4 downstream (after) ---
-FROM i2incommon/shibboleth_sp:4.0.0rc1_12092026_rocky10_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0rc1_12102026_rocky10_multiarch
 
 # App content + Apache protection — largely unchanged
 COPY myapp/             /var/www/html/
@@ -337,7 +337,7 @@ COPY handlers.ini                  /etc/shibboleth-sp/handlers.ini
 ## Image tags & architecture
 
 - Multi-arch manifests for **linux/amd64** and **linux/arm64**.
-- The tag is the build **branch name**, e.g. `4.0.0rc1_12092026_rocky10_multiarch`
+- The tag is the build **branch name**, e.g. `4.0.0rc1_12102026_rocky10_multiarch`
   (`<SP4 version>_<MMDDYYYY>_<os>_multiarch`). **Pin a specific tag** in your downstream `FROM`.
 
 ## Building the image (maintainers)
