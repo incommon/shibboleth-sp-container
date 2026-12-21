@@ -7,9 +7,8 @@ name: Checks
 #   - build-push-dockerhub.yml  (on: push)         -> push: true,  gates + publishes
 # so the exact same gate that blocks a PR also blocks the Docker Hub push.
 #
-# SP4-specific: the image is built FROM i2incommon/shib-idp and installs the Hub
-# plugins from nightly SNAPSHOT tarballs (they rotate -- one kept per version),
-# so a step resolves the current snapshot URLs and passes them as build args.
+# SP4-specific: the image is built FROM i2incommon/shib-idp and installs the
+# released SAML Hub IdP plugins during the Docker build (plugin.sh -I).
 #
 # Tag model (branch-driven, no git tags): master -> latest ; else -> branch name,
 # so a push to 4.0.0beta1_..._rocky10_multiarch publishes that tag of
@@ -130,33 +129,6 @@ jobs:
             /usr/share/swift || true
           echo "disk after:";  df -h / | tail -1
 
-      - name: Resolve latest Hub plugin snapshot URLs
-        # The Hub plugins aren't released yet; install the current nightly
-        # SNAPSHOT tarballs (one kept per version) resolved from maven-metadata.
-        # Bump SPV when upstream moves off 0.0.5. When the Hub reaches GA, drop
-        # this step and switch the Dockerfile to `plugin.sh -I <id>`.
-        id: hub
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="https://build.shibboleth.net/maven/snapshots/net/shibboleth/sp"
-          SPV="0.0.5-SNAPSHOT"
-          resolve() {
-            meta=$(curl -fsSL "$base/$1/$SPV/maven-metadata.xml" \
-                   | tr '\n' ' ' | sed -E 's/>[[:space:]]+</></g')
-            val=$(printf '%s' "$meta" \
-                  | grep -oE '<extension>tar\.gz</extension><value>[^<]+</value>' \
-                  | head -1 | sed -E 's#.*<value>(.*)</value>#\1#')
-            [ -n "$val" ] || { echo "could not resolve $1 snapshot URL" >&2; exit 1; }
-            echo "$base/$1/$SPV/$1-$val.tar.gz"
-          }
-          shibd=$(resolve sp-dist)
-          saml=$(resolve sp-saml-dist)
-          echo "shibd=$shibd" >> "$GITHUB_OUTPUT"
-          echo "saml=$saml"   >> "$GITHUB_OUTPUT"
-          echo "shibd -> $shibd"
-          echo "saml  -> $saml"
-
       - name: Set up QEMU (only when building arm64 on a non-arm runner)
         if: matrix.arch == 'arm64' && matrix.runner == 'ubuntu-latest'
         uses: docker/setup-qemu-action@v3
@@ -181,9 +153,6 @@ jobs:
           load: true
           no-cache: true                 # mimic the old Jenkins `--no-cache`
           tags: shibboleth_sp_${{ env.TAG }}   # the image name conftest.py expects
-          build-args: |
-            HUB_SHIBD_URL=${{ steps.hub.outputs.shibd }}
-            HUB_SAML_URL=${{ steps.hub.outputs.saml }}
           cache-to: type=gha,scope=${{ matrix.arch }},mode=max
 
       # --- pytest container gate (replaces the bats suite) ---------------------
@@ -272,9 +241,6 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          build-args: |
-            HUB_SHIBD_URL=${{ steps.hub.outputs.shibd }}
-            HUB_SAML_URL=${{ steps.hub.outputs.saml }}
           cache-from: type=gha,scope=${{ matrix.arch }}   # reuse the tested build
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
