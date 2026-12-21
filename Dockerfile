@@ -1,5 +1,5 @@
 # =============================================================================
-# Shibboleth SP 4.x "all-in-one" Agent + Hub container  (DRAFT / SKELETON)
+# Shibboleth SP 4.x "all-in-one" Agent + Hub container
 # -----------------------------------------------------------------------------
 # Successor to the 3.x i2incommon/shibboleth_sp base image. Preserves the
 # downstream drop-in pattern:
@@ -15,9 +15,9 @@
 # INHERITED rather than reinvented. We add only: the Apache Agent, the Hub
 # plugins, and the wiring between them.
 #
-# STATUS: skeleton for review -- NOT expected to build cleanly yet. Two values
-# are still placeholders (see TODO): the published shib-idp base tag (IDP_BASE)
-# and the nightly Hub snapshot URLs (HUB_*_URL). Everything else is drafted.
+# STATUS: GA. Builds the released Shibboleth SP Agent 4.0.0 RPM plus the released
+# SAML Hub 1.0.0 IdP plugins (net.shibboleth.plugin.shibd[.saml]). The branch name
+# is the published Docker Hub tag.
 # =============================================================================
 
 # The shib-idp image is tagged by its (sanitized) BRANCH NAME, not a version
@@ -30,10 +30,10 @@ FROM --platform=$TARGETPLATFORM ${IDP_BASE}
 
 ARG maintainer=i2incommon
 ARG imagename=shibboleth_sp
-# SP4 Agent product version (Apache module / RPM). The Hub plugin snapshot is
-# tracked separately (HUB_* args below).
-ARG AGENT_VERSION=4.0.0rc1
-ARG TIERVERSION=20261210_rocky9_multiarch
+# SP4 Agent product version (Apache module / RPM). The Hub plugins are installed
+# separately in section 2 via plugin.sh -I.
+ARG AGENT_VERSION=4.0.0
+ARG TIERVERSION=20261221_rocky9_multiarch
 
 LABEL Vendor="Internet2" \
       ImageType="Shibboleth SP4 Agent+Hub (all-in-one)" \
@@ -50,8 +50,8 @@ LABEL Vendor="Internet2" \
 #       - config        -> /etc/shibboleth-sp   (agent.ini, handlers.ini)
 #       - apache conf   -> /etc/httpd/conf.d/shib4.conf
 #    Reuses the existing rockylinux9 mirrorlist repo file from the 3.x tree.
-#    TODO: pin to the beta once the exact RPM version-release string is known,
-#          e.g. shibboleth-sp-4.0.0\* (confirm against the repo metadata).
+#    Pinned to the GA RPM via AGENT_VERSION (shibboleth-sp-4.0.0), published for
+#    el9 + el10 on both x86_64 and aarch64.
 # -----------------------------------------------------------------------------
 COPY container_files/shibboleth/shibboleth.repo /etc/yum.repos.d/security:shibboleth.repo
 # diffutils provides `cmp`, used by sp4-entrypoint.sh's overlay-wins guard. It is
@@ -80,32 +80,23 @@ COPY container_files/httpd/shib4-protect.conf    /etc/httpd/conf.d/
 RUN sed -i '/^[[:space:]]*CustomLog/s/^/#/' /etc/httpd/conf/httpd.conf
 
 # -----------------------------------------------------------------------------
-# 2. Hub plugins (IdP side)
+# 2. Hub plugins (IdP side) -- the "SAML Hub"
 #    Installed into the inherited IdP at /opt/shibboleth-idp -- the same place
-#    the base image installs the nashorn plugin.
-#
-#    GA path (once the plugins are released):
-#       plugin.sh --noPrompt -I net.shibboleth.plugin.shibd
-#       plugin.sh --noPrompt -I net.shibboleth.plugin.shibd.saml
-#       (plugin.sh --noPrompt -I net.shibboleth.plugin.shibd.oidc)  # optional
-#
-#    Pre-release path (TODAY): install the nightly snapshot tarballs with the
-#    snapshot truststore and --noCheck, then rebuild the war. Only one snapshot
-#    is kept per version, so these URLs change -- pin the current nightly.
-#    TODO: fill the current tar.gz URLs from
-#       https://build.shibboleth.net/maven/snapshots/net/shibboleth/sp/sp-dist/
-#       https://build.shibboleth.net/maven/snapshots/net/shibboleth/sp/sp-saml-dist/
-#    OIDC (optional) additionally needs oidc-common-dist -- add later if needed.
+#    the base image installs the nashorn plugin. These are RELEASED, signed IdP
+#    plugins (SAML Hub 1.0.0), installed with `plugin.sh -I`. plugin.sh verifies
+#    each distribution's GPG signature against a truststore; for an unattended
+#    (--noPrompt) install the signing key must already be trusted, so we point
+#    --truststore at the Shibboleth developer keyring (PGP_KEYS) -- exactly how
+#    the base image installs nashorn. We rebuild the war once, after both are in.
+#       net.shibboleth.plugin.shibd       -> core Hub (required)
+#       net.shibboleth.plugin.shibd.saml  -> SAML 2.0 support
+#    (net.shibboleth.plugin.shibd.oidc, OIDC support, is not GA yet -- expected
+#     ~Q1 2027; add a third plugin.sh -I line here when it ships if OIDC is needed.)
 # -----------------------------------------------------------------------------
-ARG HUB_SHIBD_URL="TODO-nightly-sp-dist.tar.gz"
-ARG HUB_SAML_URL="TODO-nightly-sp-saml-dist.tar.gz"
-ARG SNAPSHOT_TRUSTSTORE=/opt/shibboleth-idp/credentials/SHIBBOLETH_SNAPSHOT_PGP_KEYS
-RUN curl -fsSL -o ${SNAPSHOT_TRUSTSTORE} https://shibboleth.net/downloads/SHIBBOLETH_SNAPSHOT_PGP_KEYS \
+RUN curl -fsSL -o /opt/shibboleth-idp/credentials/PGP_KEYS https://shibboleth.net/downloads/PGP_KEYS \
     && mkdir -p /opt/shibboleth-idp/credentials/sp \
-    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --noCheck \
-         --truststore ${SNAPSHOT_TRUSTSTORE} -i ${HUB_SHIBD_URL} \
-    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --noCheck \
-         --truststore ${SNAPSHOT_TRUSTSTORE} -i ${HUB_SAML_URL} \
+    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --truststore /opt/shibboleth-idp/credentials/PGP_KEYS -I net.shibboleth.plugin.shibd \
+    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --truststore /opt/shibboleth-idp/credentials/PGP_KEYS -I net.shibboleth.plugin.shibd.saml \
     && /opt/shibboleth-idp/bin/build.sh -q -Didp.target.dir=/opt/shibboleth-idp
 
 # -----------------------------------------------------------------------------

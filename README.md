@@ -7,9 +7,9 @@ Internet2 / InCommon upstream **Shibboleth Service Provider v4** container, publ
 same drop-in pattern — downstream application images start with
 `FROM i2incommon/shibboleth_sp:<tag>` and inherit a working SP.
 
-> ⚠️ **Pre-release — not for production yet.** The SP4 **Agent** is a release candidate (rc1), and the **Hub**
-> plugins are still nightly SNAPSHOT builds. Use this for evaluation and migration prep, not
-> to protect important resources. Tags/behavior will change.
+> ✅ **GA.** The SP4 **Agent** is **4.0.0** (released RPM) and the **SAML Hub** is **1.0.0** (released IdP
+> plugins). This image tracks the upstream general-availability releases; see **Known limitations**
+> below before protecting production resources (you must supply your own SAML keypair + metadata).
 
 ## What's different in v4
 
@@ -30,7 +30,7 @@ Agent talks to the Hub over the loopback interface, so a container runs a comple
 | Web module | `mod_shib` | `mod_shib4` |
 | Main config | `shibboleth2.xml` | `agent.ini` (+ `handlers.ini`, `request-map.xml`) and the Hub's `conf/sp/*` |
 | SP keys/entityID | supplied per downstream | live on the **Hub** side |
-| Base OS | — | Rocky Linux 10, multi-arch (amd64 + arm64) |
+| Base OS | — | Rocky Linux 9, multi-arch (amd64 + arm64) |
 
 ## How it runs
 
@@ -62,7 +62,7 @@ the baked default file is unmodified, so env settings never clobber a file you s
 A minimal downstream `Dockerfile`:
 
 ```dockerfile
-FROM i2incommon/shibboleth_sp:4.0.0rc1_12092026_rocky9_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0_12212026_rocky9_multiarch
 
 # 1. Your application content (served behind the Agent)
 COPY myapp/ /var/www/html/
@@ -145,11 +145,10 @@ so e.g. `mail` is decoded but dropped unless your filter permits it. (An attribu
 transcoding rule in `conf/attributes/` to be decoded at all; the registry keys on the internal
 attribute id, e.g. `sn` → `urn:oid:2.5.4.4`.)
 
-> **Known limitation (pre-release):** the Hub's SAML signing keypair is generated at image
+> **Known limitation:** the Hub's SAML signing keypair is generated at image
 > **build** time using the build host's hostname as the certificate CN. For a real deployment you
 > must regenerate/supply that keypair (and set your entityID + metadata) at container start —
-> similar to how the base IdP image handles its own credentials. This is being worked out as the
-> Hub firms up toward GA.
+> similar to how the base IdP image handles its own credentials.
 
 ### Sessions
 
@@ -299,7 +298,7 @@ COPY myapp/            /var/www/html/
 
 ```dockerfile
 # --- v4 downstream (after) ---
-FROM i2incommon/shibboleth_sp:4.0.0rc1_12092026_rocky9_multiarch
+FROM i2incommon/shibboleth_sp:4.0.0_12212026_rocky9_multiarch
 
 # App content + Apache protection — largely unchanged
 COPY myapp/             /var/www/html/
@@ -331,13 +330,12 @@ COPY handlers.ini                  /etc/shibboleth-sp/handlers.ini
 - **Budget for the Hub.** The image carries a full IdP + JVM + Tomcat (~1 GB, default `-Xmx3000m`):
   more RAM, and Tomcat needs ~30 s to deploy before `/Shibboleth.sso/Status` goes green.
 - **SELinux is not supported** by the v4 Agent.
-- **Pre-release:** the Agent is a release candidate (rc1) and the Hub plugins are SNAPSHOT (0.0.5) — migrate and evaluate now, but
-  don't protect production yet.
+- **Versions:** the Agent is **4.0.0** (GA) and the SAML Hub plugins are **1.0.0** (GA), on a host IdP of 5.3+.
 
 ## Image tags & architecture
 
 - Multi-arch manifests for **linux/amd64** and **linux/arm64**.
-- The tag is the build **branch name**, e.g. `4.0.0rc1_12092026_rocky9_multiarch`
+- The tag is the build **branch name**, e.g. `4.0.0_12212026_rocky9_multiarch`
   (`<SP4 version>_<MMDDYYYY>_<os>_multiarch`). **Pin a specific tag** in your downstream `FROM`.
 
 ## Building the image (maintainers)
@@ -345,20 +343,17 @@ COPY handlers.ini                  /etc/shibboleth-sp/handlers.ini
 ```bash
 docker build \
   --build-arg IDP_BASE=i2incommon/shib-idp:<idp-tag> \
-  --build-arg HUB_SHIBD_URL=<sp-dist snapshot .tar.gz> \
-  --build-arg HUB_SAML_URL=<sp-saml-dist snapshot .tar.gz> \
   -t i2incommon/shibboleth_sp:<tag> .
 ```
 
-`IDP_BASE` defaults to the current shib-idp release tag. The Hub plugin snapshot URLs rotate
-(one build kept per version); CI resolves the latest from `maven-metadata.xml` and passes them as
-build args. CI/CD is GitHub Actions (`.github/workflows/`): a reusable gate builds, runs the
-pytest container checks, Trivy-scans, and publishes the multi-arch image on both arches. When the
-Hub reaches GA, the Dockerfile switches from snapshot tarballs to `plugin.sh -I <plugin>`.
+`IDP_BASE` defaults to the current shib-idp release tag. The Hub plugins are installed during the
+build with `plugin.sh -I net.shibboleth.plugin.shibd` and `plugin.sh -I net.shibboleth.plugin.shibd.saml`
+(released, signed). CI/CD is GitHub Actions (`.github/workflows/`): a reusable gate builds, runs the
+pytest container checks, Trivy-scans, and publishes the multi-arch image on both arches.
 
 ## Known limitations
 
-- **Pre-release:** Agent is rc1; Hub plugins are SNAPSHOT 0.0.5 (require IdP 5.3). Not for production.
+- **Versions:** Agent 4.0.0 (GA); SAML Hub plugins 1.0.0 (GA); require a host IdP of 5.3+.
 - The Hub's SAML keypair is build-host-named (see above) — regenerate at runtime.
 - Heavier than the 3.x image: it contains a full IdP + JVM + Tomcat (default heap `-Xmx3000m`,
   tune down for a per-app sidecar). For an external-Hub deployment, `HUB_MODE=external` avoids
