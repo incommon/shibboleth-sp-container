@@ -30,9 +30,11 @@ FROM --platform=$TARGETPLATFORM ${IDP_BASE}
 
 ARG maintainer=i2incommon
 ARG imagename=shibboleth_sp
-# SP4 Agent product version (Apache module / RPM). The Hub plugins are installed
-# separately in section 2 via plugin.sh -I.
+# SP4 Agent product version (Apache module / RPM) and the "SAML Hub" IdP plugin
+# version. Both are pinned for reproducible builds: the Agent via the RPM version
+# here, the Hub plugins via versioned tarball URLs in section 2.
 ARG AGENT_VERSION=4.0.0
+ARG HUB_PLUGIN_VERSION=1.0.0
 ARG TIERVERSION=20261221_rocky10_multiarch
 
 LABEL Vendor="Internet2" \
@@ -83,20 +85,24 @@ RUN sed -i '/^[[:space:]]*CustomLog/s/^/#/' /etc/httpd/conf/httpd.conf
 # 2. Hub plugins (IdP side) -- the "SAML Hub"
 #    Installed into the inherited IdP at /opt/shibboleth-idp -- the same place
 #    the base image installs the nashorn plugin. These are RELEASED, signed IdP
-#    plugins (SAML Hub 1.0.0), installed with `plugin.sh -I`. plugin.sh verifies
-#    each distribution's GPG signature against a truststore; for an unattended
-#    (--noPrompt) install the signing key must already be trusted, so we point
-#    --truststore at the Shibboleth developer keyring (PGP_KEYS) -- exactly how
-#    the base image installs nashorn. We rebuild the war once, after both are in.
-#       net.shibboleth.plugin.shibd       -> core Hub (required)
-#       net.shibboleth.plugin.shibd.saml  -> SAML 2.0 support
+#    plugins (SAML Hub, pinned to HUB_PLUGIN_VERSION). We install from the
+#    versioned distribution tarball URL (`plugin.sh -i <url>`) rather than by
+#    plugin ID (`-I <id>`), so a given image tag always resolves the SAME plugin
+#    version instead of whatever is latest at build time -- matching how the Agent
+#    RPM is pinned. plugin.sh verifies each distribution's GPG signature against a
+#    truststore; for an unattended (--noPrompt) install the signing key must
+#    already be trusted, so we point --truststore at the Shibboleth developer
+#    keyring (PGP_KEYS) -- exactly how the base image installs nashorn. We rebuild
+#    the war once, after both are in.
+#       java-plugin-shibd       (net.shibboleth.plugin.shibd)      -> core Hub (required)
+#       java-plugin-shibd-saml  (net.shibboleth.plugin.shibd.saml) -> SAML 2.0 support
 #    (net.shibboleth.plugin.shibd.oidc, OIDC support, is not GA yet -- expected
-#     ~Q1 2027; add a third plugin.sh -I line here when it ships if OIDC is needed.)
+#     ~Q1 2027; add a third plugin.sh -i line here when it ships if OIDC is needed.)
 # -----------------------------------------------------------------------------
 RUN curl -fsSL -o /opt/shibboleth-idp/credentials/PGP_KEYS https://shibboleth.net/downloads/PGP_KEYS \
     && mkdir -p /opt/shibboleth-idp/credentials/sp \
-    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --truststore /opt/shibboleth-idp/credentials/PGP_KEYS -I net.shibboleth.plugin.shibd \
-    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --truststore /opt/shibboleth-idp/credentials/PGP_KEYS -I net.shibboleth.plugin.shibd.saml \
+    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --truststore /opt/shibboleth-idp/credentials/PGP_KEYS -i https://shibboleth.net/downloads/identity-provider/plugins/shibd/${HUB_PLUGIN_VERSION}/java-plugin-shibd-${HUB_PLUGIN_VERSION}.tar.gz \
+    && /opt/shibboleth-idp/bin/plugin.sh --noPrompt --noRebuild --truststore /opt/shibboleth-idp/credentials/PGP_KEYS -i https://shibboleth.net/downloads/identity-provider/plugins/shibd-saml/${HUB_PLUGIN_VERSION}/java-plugin-shibd-saml-${HUB_PLUGIN_VERSION}.tar.gz \
     && /opt/shibboleth-idp/bin/build.sh -q -Didp.target.dir=/opt/shibboleth-idp
 
 # -----------------------------------------------------------------------------
